@@ -31,7 +31,12 @@ class MotorDataset(Dataset):
                 print(f"[Dataset] Warning: Folder {folder_path} does not exist, skipping.")
                 continue
                 
-            file_list = [f for f in os.listdir(folder_path) if f.endswith('.csv')]
+            # Diagnostic exports contain a different column schema and must not
+            # be interpreted as seven-column training data.
+            file_list = sorted(
+                f for f in os.listdir(folder_path)
+                if f.endswith('.csv') and not f.endswith('_diagnostic.csv')
+            )
             
             for file_name in file_list:
                 file_path = os.path.join(folder_path, file_name)

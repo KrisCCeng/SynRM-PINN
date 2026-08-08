@@ -1,0 +1,36 @@
+{
+  "lambda_R": 0.5,
+  "best_pde_weight": 0.05,
+  "best_rpde_weight": 0.1,
+  "final_method": {
+    "name": "R+PDE",
+    "mode": "PINN",
+    "w_sym": 0.5,
+    "w_pde": 0.1,
+    "use_pde_loss": true,
+    "use_pcgrad": true
+  },
+  "selection_reason_cn": "MSE+R 超出最优均值 3% 范围，选择 3% 候选集中的最简组合。",
+  "candidate_ids": {
+    "MSE": {
+      "21": "s21",
+      "42": "s42",
+      "84": "s84"
+    },
+    "R": {
+      "21": "r5s21",
+      "42": "r5s42",
+      "84": "r5s84"
+    },
+    "PDE": {
+      "21": "d05s21",
+      "42": "d05s42",
+      "84": "d05s84"
+    },
+    "R+PDE": {
+      "21": "x1s21",
+      "42": "x1s42",
+      "84": "x1s84"
+    }
+  }
+}

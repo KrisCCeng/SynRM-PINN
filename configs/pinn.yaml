@@ -1,26 +1,33 @@
-# Model and Global Settings
-mode: "PINN"  # Options: "ANN", "SCN", "PINN"
+mode: PINN
 seed: 21
 
-# Data Configuration
 data:
-#  data_dir: "data/simulation/2000ideal"  # Data path, modify as needed
-  data_dir: "data/processed/ExDataset1"   # Data path, modify as needed
-  folders:
-    - "d_axis"
-    - "q_axis"
-    - "cross"
+  data_dir: data/processed/experimental/D130-Q100-D110Q200-2C
+  folders: [d_axis, q_axis, cross]
   batch_size: 128
   i_norm: 4.2144
   psi_norm: 1.5
 
-# Training Configuration
 training:
-  epochs: 200
-  lr: 1e-2
+  epochs: 1000
+  lr: 1.0e-2
   dt: 1.0e-4
-  hidden_dim: [6, 4]  # Network hidden layers, adjust as needed
-  w_phys: 0.5        # <--- Physical loss weight (e.g., 0.025, 0.25, 0.5, etc.)
-  
-# python train.py --config pinn.yaml
-# python evaluate.py --config pinn.yaml
+  hidden_dim: [6, 4]
+  w_mse: 1.0
+  w_sym: 0.5
+  use_pde_loss: true
+  w_pde: 0.1
+  use_cross_loss: false
+  w_cross: 0.0
+  pcgrad_mode: pairwise
+  log_gradient_cosine: true
+  grad_cosine_batches: 1
+  early_stop_lr: 1.0e-5
+
+output:
+  dir: outputs/runs/example
+  model_id: proposed_s21
+
+evaluation:
+  generate_plots: true
+  include_baselines: true

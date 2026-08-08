@@ -1,104 +1,230 @@
-# SynRM Flux Linkage Identification via PINN and PCGrad
+# SynRM-PINN
 
-[![PyTorch](https://img.shields.io/badge/PyTorch-%23EE4C2C.svg?style=flat&logo=PyTorch&logoColor=white)](https://pytorch.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![DOI](https://zenodo.org/badge/1228229558.svg)](https://doi.org/10.5281/zenodo.20073908)
+[中文说明](README_zh.md)
 
-This repository contains the official PyTorch implementation for the paper:  
-**"High-Precision Standstill Flux Linkage Identification for Synchronous Reluctance Motors Based on Gradient Projection and Implicit Inductance Modeling"**
+Official PyTorch implementation and reproducibility package for:
 
-## 💡 Overview
+> **High-Precision Standstill Flux Linkage Identification for Synchronous
+> Reluctance Motors Based on Gradient Projection and Implicit Inductance
+> Modeling**
 
-Accurate flux linkage modeling is essential for the high-performance control of Synchronous Reluctance Motors (SynRM) due to their severe magnetic saturation and cross-coupling effects. However, traditional data-driven methods struggle with physical consistency, and conventional Physics-Informed Neural Networks (PINNs) easily fall into multi-task gradient conflicts when facing measurement noise.
+The repository provides the compact implicit-secant-inductance network, the
+multi-physics loss implementation, pairwise PCGrad, processed standstill
+hysteresis-injection datasets, simulation error datasets, external benchmark
+caches, representative checkpoints, and scripts used for the main experiments.
 
-This project proposes a novel high-precision standstill identification framework featuring:
-1. **Implicit Secant Inductance Architecture (SCN):** Strictly satisfies the physical zero-point constraint and all-plane parity symmetry from the mathematical foundation.
-2. **Gradient Surgery (PCGrad):** Eliminates gradient conflicts between data-fitting and Maxwell's reciprocity physical constraints without relying on noise-sensitive PDE loss.
-3. **Robust Evaluation:** Outperforms traditional analytical formulas and baseline ANNs even under severe integral drift and rotor vibration noise.
+The manuscript is under review. A DOI, volume, issue, and page range have not
+been assigned.
 
-## 📂 Repository Structure
+## Method summary
 
-    SynRM_PINN_Project/
-    ├── configs/                   # Configuration files (hyperparameters, paths)
-    │   └── pinn_train.yaml        # PINN training and evaluation config
-    ├── data/                      # Dataset directory
-    │   ├── processed/             # Experimental data (e.g., hysteresis voltage injection)
-    │   └── simulation/            # Simulation data (2000/4000/8000 ideal points)
-    ├── outputs/                   # Auto-generated results
-    │   └── [Dataset_Name]/
-    │       ├── models/            # Saved .pth model weights
-    │       ├── logs/              # Training logs (.csv)
-    │       └── evaluation_results/# Generated 3D flux surfaces, error heatmaps, loss curves
-    ├── src/                       # Core source code
-    │   ├── dataset.py             # Data loading and preprocessing
-    │   ├── models.py              # Neural network definitions (ANN, SCN, PINN)
-    │   ├── baselines.py           # Traditional methods (Polynomial, Look-Up Table)
-    │   ├── train_engine.py        # Core training logic
-    │   ├── losses.py              # Loss weights and PCGrad optimizer wrapper
-    │   ├── utils.py               # Utilities (Seed, Logger)
-    │   └── visualization.py       # Academic plotting functions
-    ├── plot_waveforms.py          # Script for plotting oscilloscope-style waveforms
-    ├── train.py                   # Main training entry point
-    ├── evaluate.py                # Main evaluation and comparison entry point
-    └── requirements.txt           # Python dependencies
+The proposed model combines:
 
-## ⚙️ Installation
+- an implicit secant-inductance architecture that enforces zero-flux and
+  current-parity properties by construction;
+- data fitting with Maxwell reciprocity and discrete d/q voltage-equation
+  residuals;
+- pairwise Projecting Conflicting Gradients (PCGrad) across the nonzero weighted
+  objectives;
+- complete-cycle standstill data windows and early stopping based on the
+  learning-rate threshold.
 
-Clone this repository and install the required dependencies:
+The common paper setting is:
+
+| Item | Value |
+|---|---:|
+| Hidden layers | `[6, 4]` |
+| Batch size | `128` |
+| Maximum epochs | `1000` |
+| Initial learning rate | `1e-2` |
+| Early-stop learning rate | `1e-5` |
+| MSE weight | `1.0` |
+| Reciprocity weight | `0.5` |
+| PDE weight | `0.1` |
+| PCGrad mode | `pairwise` |
+
+## Public-release scope
+
+Included:
+
+- processed experimental training CSV files used in the paper;
+- `filtered_gt_cache.npz`, the constant-speed external benchmark used only for
+  evaluation;
+- processed simulation error datasets and `simulation_gt_cache.npz`;
+- representative seed-21 checkpoints for the principal and plotted models;
+- final numerical tables and selected SVG figures;
+- scripts for the main multi-seed, ablation, dataset, error-propagation, and
+  architecture studies.
+
+Not included:
+
+- original hardware acquisition records;
+- the separate torque/rotor-angle diagnostic record;
+- DSP control source code or compiled artifacts;
+- Simulink models and generated files;
+- manuscript drafts, reviewer correspondence, and internal revision reports;
+- all repeated-run checkpoints and epoch-by-epoch logs.
+
+See [docs/DATA.md](docs/DATA.md) for the exact data boundary.
+
+## Installation
+
+Python 3.11 is the reference environment. CPU and CUDA execution are both
+supported.
 
 ```bash
-git clone [https://github.com/KrisCCeng/SynRM-PINN.git](https://github.com/KrisCCeng/SynRM-PINN.git)
+git clone https://github.com/KrisCCeng/SynRM-PINN.git
 cd SynRM-PINN
+python -m venv .venv
+```
+
+Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## 🚀 Quick Start
-
-### 1. Training the Models
-
-You can train three different types of models:
-* `ANN`: Traditional Black-box Neural Network.
-* `SCN`: Structure-Constrained Network (Implicit Inductance + Absolute Symmetry).
-* `PINN`: Fully Constrained Network (SCN + Maxwell Reciprocity via PCGrad).
-
-Modify the `configs/pinn_train.yaml` file to set your `mode`, `data_dir`, and `w_phys` (physical loss weight). Then run:
+Linux/macOS:
 
 ```bash
-python train.py --config pinn.yaml
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-*To perform ablation studies on the physical loss weight, simply change the `w_phys` parameter in the `.yaml` file.*
+PyTorch selects CUDA when an available CUDA build and GPU are detected;
+otherwise the code runs on CPU.
 
-### 2. Evaluation and Comparison
-
-Evaluate all trained models and analytical baselines. This script will automatically calculate MAE, RMSE, MAPE, and generate high-resolution `SVG` visualizations including 3D flux surfaces and error heatmaps:
+## Validate the package
 
 ```bash
-python evaluate.py --config pinn.yaml
+python scripts/validate_release.py
+python -m unittest discover -s tests
 ```
 
-### 3. Plotting Experimental Waveforms
+The validator checks benchmark shapes, processed CSV schemas and finite values,
+representative checkpoint metadata, and the absence of restricted hardware or
+Simulink assets.
 
-To plot oscilloscope-style waveform figures for the standstill experimental datasets:
+## Quick start
+
+### Evaluate the released checkpoints
 
 ```bash
-python plot_waveforms.py --data_dir data/processed/ExDataset1
+python evaluate.py --config configs/evaluate_pretrained.yaml
 ```
 
-## 📊 Evaluation Metrics
+This evaluates the ANN, SCN, proposed PINN, analytical flux-current model, and
+direct third-order polynomial model on the same external 40 x 40 benchmark.
+Metrics and plots are written under:
 
-The framework will automatically generate an `evaluation_metrics.csv` report and print a formatted table in the console, comparing the training time and accuracy (d/q-axis MAE, RMSE, MAPE) across the Traditional Polynomial model, ANN, SCN, and PINN.
+```text
+outputs/pretrained/D130-Q100-D110Q200-2C/evaluation_results/
+```
 
-## 📝 Citation
+### Train the proposed model
 
-If you find this code or our paper useful for your research, please consider citing our work:
+```bash
+python train.py --config configs/pinn.yaml
+python evaluate.py --config configs/pinn.yaml
+```
+
+### Short smoke test
+
+```bash
+python train.py --config configs/smoke.yaml
+python evaluate.py --config configs/smoke.yaml --no-generate_plots --no-include_baselines
+```
+
+The smoke configuration runs only three epochs and is not a paper result.
+
+## Reproduce the main studies
+
+The commands below generate YAML files under `outputs/generated_configs/`,
+models/logs under `outputs/runs/`, and regenerated summaries under
+`results/generated/`. These generated directories are intentionally ignored by
+Git.
+
+```bash
+# Main experimental benchmark, initial scans, ablations, and seed-21 checks
+python scripts/run_experimental_studies.py --phase all
+
+# Three-seed independent physics-weight sensitivity
+python scripts/run_independent_weight_multiseed.py
+
+# Three-seed 3 x 3 local interaction study
+python scripts/run_local_weight_robustness.py
+
+# Three-seed complete-cycle, voltage-replacement, and multi-window comparisons
+python scripts/run_dataset_multiseed.py
+
+# Simulation error propagation and clean-data architecture checks
+python scripts/run_simulation_error_propagation.py
+
+# Five paired seeds on C2_medium and experimental data for five architectures
+python scripts/run_practical_network_size_multiseed.py
+
+# Representative benchmark error maps from released checkpoints
+python scripts/generate_representative_error_heatmaps.py
+```
+
+The complete matrix contains many training runs. It is not necessary to rerun
+the matrix to inspect the reported values; final tables and figures are already
+provided in `results/`. See
+[docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) for the experiment-to-file
+mapping and expected compute behavior.
+
+## Repository structure
+
+```text
+SynRM-PINN/
+|-- configs/                 # Final, pretrained-evaluation, and smoke YAML files
+|-- data/
+|   |-- processed/           # Processed experimental datasets and benchmark
+|   `-- simulation/          # Processed simulation error datasets and benchmark
+|-- docs/                    # Data and reproducibility documentation
+|-- outputs/
+|   `-- pretrained/          # Representative checkpoints only
+|-- results/                 # Final tables and selected vector figures
+|-- scripts/                 # Validation and experiment runners
+|-- src/                     # Models, losses, PCGrad, data loading, visualization
+|-- tests/                   # Focused PCGrad behavior tests
+|-- train.py
+`-- evaluate.py
+```
+
+## Main reported result
+
+On the external constant-speed benchmark, the proposed `[6,4]` PINN obtains a
+three-seed average MAE of `0.01248 +/- 0.00254 Wb`. This benchmark is excluded
+from gradient training and is used only for evaluation. Numerical tables are
+listed in [results/README.md](results/README.md).
+
+## Citation
+
+The paper has not yet received its final bibliographic metadata. Until then,
+use the following provisional entry and update the journal fields after
+publication:
 
 ```bibtex
-@article{Ye2026SynRM,
-  title={High-Precision Standstill Flux Linkage Identification for Synchronous Reluctance Motors Based on Gradient Projection and Implicit Inductance Modeling},
-  author={Cheng Ye and Yankai Jia and Yusheng Song and Changxing Guo and Chuanwen Shen},
-  journal={Submitted to Journal},
-  year={2026}
+@article{Ye2026SynRMPINN,
+  title   = {High-Precision Standstill Flux Linkage Identification for
+             Synchronous Reluctance Motors Based on Gradient Projection and
+             Implicit Inductance Modeling},
+  author  = {Ye, Cheng and Jia, Yankai and Song, Yusheng and Guo, Changxing and
+             Shen, Chuanwen},
+  journal = {Manuscript under review},
+  year    = {2026},
+  note    = {Code and processed data: https://github.com/KrisCCeng/SynRM-PINN}
 }
 ```
-```
+
+## Licenses
+
+- Source code: [MIT License](LICENSE).
+- Released data and numerical result tables: [CC BY 4.0](DATA_LICENSE.md).
+
+Please cite both the associated paper and this repository when reusing the
+processed datasets.

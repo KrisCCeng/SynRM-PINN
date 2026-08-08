@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software or the released datasets, please cite the repository and the associated paper."
+title: "SynRM-PINN: Standstill Flux-Linkage Identification for Synchronous Reluctance Motors"
+type: software
+authors:
+  - family-names: Ye
+    given-names: Cheng
+  - family-names: Jia
+    given-names: Yankai
+  - family-names: Song
+    given-names: Yusheng
+  - family-names: Guo
+    given-names: Changxing
+  - family-names: Shen
+    given-names: Chuanwen
+version: 2.0.0
+date-released: 2026-08-08
+repository-code: "https://github.com/KrisCCeng/SynRM-PINN"
+license: MIT

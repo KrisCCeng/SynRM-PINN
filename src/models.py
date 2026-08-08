@@ -70,6 +70,7 @@ class SymmetricSynRMModel(nn.Module):
         self.R = 10.281455573854170  
         self.dt = dt
         self.mode = mode # Currently "SCN" or "PINN"
+        self.compute_cross_loss = False
 
         self.register_buffer('i_scale', torch.tensor(i_norm, dtype=torch.float32))
         self.register_buffer('psi_scale', torch.tensor(psi_norm, dtype=torch.float32))
@@ -112,6 +113,28 @@ class SymmetricSynRMModel(nn.Module):
         
         return torch.stack([psid_pred, psiq_pred], dim=1)
 
+    def cross_saturation_monotonicity_loss(self, id_iq_phys):
+        """
+        Penalize violations of cross-saturation monotonicity in the learned
+        secant inductances:
+            dL_d / d|i_q| <= 0, dL_q / d|i_d| <= 0.
+
+        The derivative is taken with respect to normalized absolute currents.
+        This preserves the sign of the physical derivative and keeps the
+        penalty scale close to the neural-network output scale.
+        """
+        i_abs = torch.abs(id_iq_phys.detach() / self.i_scale).requires_grad_(True)
+        L_pred_norm = self.net(i_abs)
+        L_d_val = L_pred_norm[:, 0]
+        L_q_val = L_pred_norm[:, 1]
+
+        grads_d = torch.autograd.grad(L_d_val.sum(), i_abs, create_graph=True)[0]
+        grads_q = torch.autograd.grad(L_q_val.sum(), i_abs, create_graph=True)[0]
+
+        violation_d = torch.relu(grads_d[:, 1])
+        violation_q = torch.relu(grads_q[:, 0])
+        return torch.mean(violation_d ** 2 + violation_q ** 2)
+
     def forward(self, inputs, id_iq_now, id_iq_next, we):
         if self.mode == "PINN":
             id_iq_now.requires_grad_(True)
@@ -146,5 +169,9 @@ class SymmetricSynRMModel(nn.Module):
         loss_pde1 = torch.mean(res_d_scaled ** 2)
         loss_pde2 = torch.mean(res_q_scaled ** 2)
         loss_sym = torch.mean((Ldq - Lqd) ** 2)
+        if self.compute_cross_loss:
+            loss_cross = self.cross_saturation_monotonicity_loss(id_iq_now)
+        else:
+            loss_cross = flux_pred.sum() * 0.0
         
-        return flux_pred, loss_pde1, loss_pde2, loss_sym
+        return flux_pred, loss_pde1, loss_pde2, loss_sym, loss_cross

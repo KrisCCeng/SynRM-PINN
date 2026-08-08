@@ -1,0 +1,19 @@
+seed: 21
+
+data:
+  data_dir: data/processed/experimental/D130-Q100-D110Q200-2C
+  folders: [d_axis, q_axis, cross]
+  batch_size: 128
+  i_norm: 4.2144
+  psi_norm: 1.5
+
+training:
+  dt: 1.0e-4
+  hidden_dim: [6, 4]
+
+output:
+  dir: outputs/pretrained/D130-Q100-D110Q200-2C
+
+evaluation:
+  generate_plots: true
+  include_baselines: true

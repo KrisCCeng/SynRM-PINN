@@ -240,7 +240,7 @@ def plot_training_logs(log_dict, save_dir=None):
         plt.savefig(os.path.join(save_dir, 'training_logs_comparison_adaptive.svg'), 
                     format='svg', dpi=600, bbox_inches='tight')
         plt.close(fig)
-        print("✅ Training logs plot saved (Legend occlusion fixed, global legend enabled).")
+        print("[Plot] Training logs plot saved (Legend occlusion fixed, global legend enabled).")
     else:
         plt.show()
 

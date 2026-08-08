@@ -124,9 +124,9 @@ class LookUpTableModel:
         return psid, psiq
 
 # ==========================================
-# 2. Polynomial Model (Numerical Inverse - Batch Optimization)
+# 2. Analytical Flux-Current Model (Numerical Inverse - Batch Optimization)
 # ==========================================
-class PolynomialModel:
+class AnalyticalFluxCurrentModel:
     def __init__(self):
         # Default physical coefficients (used for simulation or as initial values before fitting)
         self.ad0 = 0.992485762
@@ -172,14 +172,15 @@ class PolynomialModel:
             y_cross = np.concatenate([y1, y2])
             
             # Construct regression matrix X_dq
-            x1 = 0.5 * np.abs(pd_c)**1 * np.abs(pq_c)**2 * pd_c
-            x2 = 0.5 * np.abs(pd_c)**2 * np.abs(pq_c)**0 * pq_c
+            # U=1 and V=0 in the shared magnetic-energy model.
+            x1 = (1.0 / 2.0) * np.abs(pd_c)**1 * np.abs(pq_c)**2 * pd_c
+            x2 = (1.0 / 3.0) * np.abs(pd_c)**3 * np.abs(pq_c)**0 * pq_c
             X_cross = np.concatenate([x1, x2])[:, np.newaxis]
             
             beta_cross = np.linalg.lstsq(X_cross, y_cross, rcond=None)[0]
             self.adq = beta_cross[0]
             
-        print(f"  [Polynomial Fitted] ad0={self.ad0:.4f}, add={self.add:.4f}, aq0={self.aq0:.4f}, aqq={self.aqq:.4f}, adq={self.adq:.4f}")
+        print(f"  [AFCM-NI Fitted] ad0={self.ad0:.4f}, add={self.add:.4f}, aq0={self.aq0:.4f}, aqq={self.aqq:.4f}, adq={self.adq:.4f}")
 
     def _id_formula(self, phid, phiq):
         term1 = self.ad0
@@ -190,7 +191,7 @@ class PolynomialModel:
     def _iq_formula(self, phid, phiq):
         term1 = self.aq0
         term2 = self.aqq * torch.abs(phiq)**1
-        term3 = (self.adq / 2) * torch.abs(phid)**2 * torch.abs(phiq)**0
+        term3 = (self.adq / 3) * torch.abs(phid)**3 * torch.abs(phiq)**0
         return (term1 + term2 + term3) * phiq
 
     def numerical_inverse(self, target_id_np, target_iq_np, max_iter=1000, lr=0.1):
@@ -218,3 +219,72 @@ class PolynomialModel:
                 break
         
         return psi_d.detach().cpu().numpy(), psi_q.detach().cpu().numpy()
+
+
+class PolynomialModel(AnalyticalFluxCurrentModel):
+    """Backward-compatible alias for the analytical flux-current model."""
+
+
+# ==========================================
+# 3. Traditional Direct Current-Flux Polynomial Model
+# ==========================================
+class TraditionalPolynomialModel:
+    """
+    Direct 2D polynomial baseline: [Id, Iq] -> [Psi_d, Psi_q].
+
+    This is the conventional polynomial fitting baseline used for comparison
+    with neural models. It differs from AnalyticalFluxCurrentModel, whose
+    closed-form equations map flux linkage to current and therefore require
+    numerical inversion during evaluation.
+    """
+
+    def __init__(self, degree=3, current_scale=4.2144):
+        self.degree = int(degree)
+        self.current_scale = float(current_scale)
+        self.powers = [
+            (p, q)
+            for total in range(self.degree + 1)
+            for p in range(total + 1)
+            for q in [total - p]
+        ]
+        self.coef_d = None
+        self.coef_q = None
+
+    def _features(self, id_val, iq_val):
+        id_arr = np.asarray(id_val, dtype=float).reshape(-1) / self.current_scale
+        iq_arr = np.asarray(iq_val, dtype=float).reshape(-1) / self.current_scale
+        return np.column_stack([(id_arr ** p) * (iq_arr ** q) for p, q in self.powers])
+
+    def fit(self, data_dict):
+        id_all, iq_all, psid_all, psiq_all = [], [], [], []
+        for values in data_dict.values():
+            id_val, iq_val, psid, psiq = values
+            id_all.append(np.asarray(id_val).reshape(-1))
+            iq_all.append(np.asarray(iq_val).reshape(-1))
+            psid_all.append(np.asarray(psid).reshape(-1))
+            psiq_all.append(np.asarray(psiq).reshape(-1))
+
+        if not id_all:
+            raise ValueError("TraditionalPolynomialModel.fit received no data.")
+
+        id_vec = np.concatenate(id_all)
+        iq_vec = np.concatenate(iq_all)
+        psid_vec = np.concatenate(psid_all)
+        psiq_vec = np.concatenate(psiq_all)
+
+        x = self._features(id_vec, iq_vec)
+        self.coef_d = np.linalg.lstsq(x, psid_vec, rcond=None)[0]
+        self.coef_q = np.linalg.lstsq(x, psiq_vec, rcond=None)[0]
+        print(
+            f"  [Traditional Polynomial Fitted] degree={self.degree}, "
+            f"terms={len(self.powers)}, samples={len(id_vec)}"
+        )
+
+    def predict(self, id_val, iq_val):
+        if self.coef_d is None or self.coef_q is None:
+            raise RuntimeError("TraditionalPolynomialModel must be fitted before prediction.")
+        original_shape = np.asarray(id_val).shape
+        x = self._features(id_val, iq_val)
+        psid = x @ self.coef_d
+        psiq = x @ self.coef_q
+        return psid.reshape(original_shape), psiq.reshape(original_shape)

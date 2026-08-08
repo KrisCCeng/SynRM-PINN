@@ -1,0 +1,33 @@
+mode: PINN
+seed: 21
+
+data:
+  data_dir: data/processed/experimental/D130-Q100-D110Q200-2C
+  folders: [d_axis, q_axis, cross]
+  batch_size: 128
+  i_norm: 4.2144
+  psi_norm: 1.5
+
+training:
+  epochs: 3
+  lr: 1.0e-2
+  dt: 1.0e-4
+  hidden_dim: [6, 4]
+  w_mse: 1.0
+  w_sym: 0.5
+  use_pde_loss: true
+  w_pde: 0.1
+  use_cross_loss: false
+  w_cross: 0.0
+  pcgrad_mode: pairwise
+  log_gradient_cosine: true
+  grad_cosine_batches: 1
+  early_stop_lr: 0
+
+output:
+  dir: outputs/smoke
+  model_id: smoke_s21
+
+evaluation:
+  generate_plots: false
+  include_baselines: false

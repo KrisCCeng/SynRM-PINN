@@ -82,37 +82,50 @@ class HierarchicalAdaptiveLossWeights(nn.Module):
 
 class StaticLossWeights(nn.Module):
     """
-    Static weights for use with PCGrad.
-    Since PCGrad resolves gradient direction conflicts from the bottom up, we no longer need adaptive weights that easily lead to crashes.
-    Just give MSE an absolute order of magnitude advantage.
+    Static weights for PINN ablation studies.
+    The PDE residual and Maxwell reciprocity loss are intentionally separated
+    so they can be switched independently from the YAML config.
     """
-    def __init__(self, w_mse=1.0, w_phys=0.1):
+    def __init__(self, w_mse=1.0, w_pde=0.0, w_sym=0.1, w_cross=0.0):
         super().__init__()
-        self.w_mse = w_mse
-        self.w_phys = w_phys
+        self.w_mse = float(w_mse)
+        self.w_pde = float(w_pde)
+        self.w_sym = float(w_sym)
+        self.w_cross = float(w_cross)
 
     def forward(self, losses):
         """Note: This returns a weighted [list] because PCGrad needs to calculate gradients task by task"""
         weighted_losses = [
             losses[0] * self.w_mse,       # MSE
-            losses[1] * 0,                # PDE1 (Disabled due to noise sensitivity)
-            losses[2] * 0,                # PDE2 (Disabled due to noise sensitivity)
-            losses[3] * self.w_phys       # SYM
+            losses[1] * self.w_pde,       # PDE1
+            losses[2] * self.w_pde,       # PDE2
+            losses[3] * self.w_sym,       # Maxwell reciprocity / symmetry
+            losses[4] * self.w_cross      # Cross-saturation monotonicity
         ]
         return weighted_losses
 
     def get_weights(self):
         """Interface for log printing"""
-        return [self.w_mse, self.w_phys, self.w_phys, self.w_phys]
+        return [self.w_mse, self.w_pde, self.w_pde, self.w_sym, self.w_cross]
 
 
 class PCGrad:
     """
     PCGrad (Projected Gradient Descent) Optimizer Wrapper Class
     Reference: Gradient Surgery for Multi-Task Learning (NeurIPS 2020)
+
+    Modes:
+      - pairwise: project every conflicting task gradient against all others.
+      - mse_anchor: keep objective 0 (MSE) unchanged and project only physical
+        gradients that conflict with it.
     """
-    def __init__(self, optimizer):
+    VALID_MODES = {"pairwise", "mse_anchor"}
+
+    def __init__(self, optimizer, mode="pairwise"):
+        if mode not in self.VALID_MODES:
+            raise ValueError(f"Unsupported PCGrad mode: {mode!r}. Expected one of {sorted(self.VALID_MODES)}.")
         self.optimizer = optimizer
+        self.mode = mode
     
     # Allow the wrapper to pass the param_groups attribute to the internal native optimizer
     @property
@@ -156,14 +169,21 @@ class PCGrad:
 
         # 2. Gradient projection surgery (eliminate conflicts)
         pc_grads = copy.deepcopy(grads)
-        for g_i in pc_grads:
-            # Randomly shuffle comparison order to improve generalization
-            random.shuffle(grads)
-            for g_j in grads:
-                dot_product = torch.dot(g_i, g_j)
-                # If dot product < 0, a conflict exists! Perform orthogonal projection to remove conflicting components
+        if self.mode == "pairwise":
+            for g_i in pc_grads:
+                # Preserve the established implementation for existing results.
+                random.shuffle(grads)
+                for g_j in grads:
+                    dot_product = torch.dot(g_i, g_j)
+                    if dot_product < 0:
+                        g_i -= (dot_product / (torch.dot(g_j, g_j) + 1e-8)) * g_j
+        else:
+            mse_grad = grads[0]
+            mse_norm_sq = torch.dot(mse_grad, mse_grad)
+            for phys_grad in pc_grads[1:]:
+                dot_product = torch.dot(phys_grad, mse_grad)
                 if dot_product < 0:
-                    g_i -= (dot_product / (torch.dot(g_j, g_j) + 1e-8)) * g_j
+                    phys_grad -= (dot_product / (mse_norm_sq + 1e-8)) * mse_grad
 
         # 3. Accumulate the safe gradients after "surgery"
         merged_grad = torch.stack(pc_grads).sum(dim=0)
