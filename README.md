@@ -13,8 +13,9 @@ multi-physics loss implementation, pairwise PCGrad, processed standstill
 hysteresis-injection datasets, simulation error datasets, external benchmark
 caches, representative checkpoints, and scripts used for the main experiments.
 
-The manuscript is under review. A DOI, volume, issue, and page range have not
-been assigned.
+The paper has been accepted for publication in **CES Transactions on Electrical Machines and Systems**.
+
+**DOI:** [10.30941/CESTEMS.2026.00029](https://doi.org/10.30941/CESTEMS.2026.00029)
 
 ## Method summary
 
