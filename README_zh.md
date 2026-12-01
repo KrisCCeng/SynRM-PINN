@@ -11,7 +11,9 @@
 仓库包含隐式割线电感网络、多物理损失、成对 PCGrad、处理后的静止滞回电压
 注入数据、仿真误差数据、外部磁链基准缓存、代表性模型以及主要实验脚本。
 
-论文目前仍在审稿中，尚无 DOI、卷期和页码。
+该论文已被 **CES Transactions on Electrical Machines and Systems** 录用。
+
+**DOI：**[10.30941/CESTEMS.2026.00029](https://doi.org/10.30941/CESTEMS.2026.00029)
 
 ## 方法与统一设置
 
